@@ -44,8 +44,8 @@ import mapSvg from '/brc_combined_validation.svg';
 const MapView = () => {
   const svgRef = useRef(null);
   const containerRef = useRef(null);
-  const [dataSource, setDataSource] = useState('airtable');
-  const { camps, loading, error, mockDataStats, refresh } = useMapData(dataSource);
+  const [dataSource, setDataSource] = useState(null); // null = auto-detect from URL or use static
+  const { camps, loading, error, dataMetadata, dataSource: effectiveSource, refresh } = useMapData(dataSource);
   const [selectedBlock, setSelectedBlock] = useState(null);
   const [zoom, setZoom] = useState(0.8);
   const [pan, setPan] = useState({ x: 0, y: 84 });
@@ -1349,10 +1349,10 @@ const MapView = () => {
       {/* Data Source Selector hidden - use debug mode */}
       {false && (
         <DataSourceSelector
-          currentSource={dataSource}
+          currentSource={effectiveSource}
           onSourceChange={handleDataSourceChange}
           theme={currentTheme}
-          mockDataStats={mockDataStats}
+          dataMetadata={dataMetadata}
         />
       )}
       
