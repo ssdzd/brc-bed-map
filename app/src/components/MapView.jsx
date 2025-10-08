@@ -44,6 +44,7 @@ import mapSvg from '/brc_combined_validation.svg';
 const MapView = () => {
   const svgRef = useRef(null);
   const containerRef = useRef(null);
+  const [svgLoaded, setSvgLoaded] = useState(false);
   const [dataSource, setDataSource] = useState(null); // null = auto-detect from URL or use static
   const { camps, loading, error, dataMetadata, dataSource: effectiveSource, refresh } = useMapData(dataSource);
   const [selectedBlock, setSelectedBlock] = useState(null);
@@ -179,12 +180,12 @@ const MapView = () => {
   }, [selectedBlock]);
 
   useEffect(() => {
-    if (!svgRef.current || loading) {
+    if (!svgRef.current || !svgLoaded) {
       return;
     }
 
     const svgDoc = svgRef.current.contentDocument;
-    if (!svgDoc) return;
+    if (!svgDoc || loading || camps.length === 0) return;
 
     // Extend SVG viewBox to accommodate invisible balancing element and airport
     const svgElement = svgDoc.documentElement;
@@ -974,7 +975,7 @@ const MapView = () => {
       svgDoc.documentElement.appendChild(bottomBalancerGroup);
       logger.map.debug('Added bottom balancer element to prevent glow clipping', { coordinates: '1100, 875' });
     }
-  }, [camps, loading, currentTheme, selectedBlock, currentFilter, legendFilter]);
+  }, [svgLoaded, camps, loading, currentTheme, selectedBlock, currentFilter, legendFilter, zoom, pan, showCoordinates]);
 
   // Zoom and pan functions
   const handleZoomIn = () => {
@@ -1460,9 +1461,10 @@ const MapView = () => {
             objectPosition: 'center center'
           }}
           onLoad={() => {
-            logger.map.debug('SVG loaded', { 
-              hasContentDocument: !!svgRef.current?.contentDocument 
+            logger.map.debug('SVG loaded', {
+              hasContentDocument: !!svgRef.current?.contentDocument
             });
+            setSvgLoaded(true);
           }}
         />
         
