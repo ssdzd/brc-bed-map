@@ -8,7 +8,7 @@ Interactive Burning Man map system for tracking B.E.D. (Bureau of Erotic Discour
 
 **Tech Stack**: React 19.1 + Vite 6.3 + Tailwind CSS 4.1
 **Deployment**: GitHub Pages static hosting
-**Data Layer**: Static JSON snapshot with optional live Airtable sync (development only)
+**Data Layer**: Live fetch from a PII-free Airtable synced base, with bundled static JSON snapshot as automatic fallback
 
 ### Directory Structure
 
@@ -22,15 +22,15 @@ app/src/
 │   ├── SearchPanel.jsx  # Camp search with filtering
 │   └── ...              # Other UI components
 ├── hooks/
-│   ├── useMapData.js    # Data fetching (static-first, optional Airtable)
+│   ├── useMapData.js    # Data fetching (live-first, static fallback)
 │   └── useUrlState.js   # URL state management
 ├── utils/
-│   ├── dataLoader.js    # Static data loader
-│   ├── airtableClient.js # Airtable API client (dev/update only)
+│   ├── dataLoader.js    # Static snapshot loader and source selection
+│   ├── airtableClient.js # Airtable API client (PII-free synced base)
 │   ├── blockUtils.js    # Block coloring and theme utilities
 │   └── mockData.js      # Mock data generator for testing
 └── data/
-    └── camps-snapshot.json # Static production data
+    └── camps-snapshot.json # Static fallback data (public fields only)
 
 polygonizer/              # Python SVG polygon generation tool
 └── polygonizer.py       # Generates precise block geometries from SVG
@@ -38,18 +38,20 @@ polygonizer/              # Python SVG polygon generation tool
 
 ## Data Flow & Security
 
-### Production (Secure, Static)
-1. Static `camps-snapshot.json` bundled with application
-2. No external API calls, no exposed credentials
-3. Fast loading, works offline, no rate limiting
+See [SECURITY.md](SECURITY.md) for the full security model.
 
-### Development/Updates (Local Only)
+### Production (Live-first, PII-free)
+1. On page load, the app fetches live data from a **PII-free Airtable synced base** — a view-sync of the source table exposing ONLY Camp Name, Placement Address, and Status
+2. The read-only PAT for that base is **embedded in the bundle by design**; the worst an extracted token can do is read the three fields already shown on the map
+3. If the fetch fails (offline, rate-limited, token revoked), the app silently falls back to the bundled `camps-snapshot.json`
+
+### Fallback Snapshot Updates (Local Only)
 1. Maintainer creates local `.env` with Airtable credentials (NEVER committed)
-2. Run `npm run update-data` to fetch latest from Airtable
-3. Saves to `camps-snapshot.json`
+2. Run `npm run update-data` to fetch latest from the synced base
+3. Saves to `camps-snapshot.json` (whitelisted public fields only)
 4. Commit snapshot and deploy
 
-**Security Note**: Airtable credentials are NEVER included in builds or version control. The application runs entirely on static data in production.
+**PII Firewall**: `transformRecord` in `airtableClient.js` and `fetch-airtable-data.js` is a strict whitelist (camp name, address, status, timestamps). NEVER add fields without a security review — everything it outputs is public. The PAT must only ever be read-only and scoped solely to the synced base, never the source base.
 
 ## BED Progress Color System
 
@@ -86,11 +88,11 @@ npm run update-data   # Fetch latest from Airtable (requires local .env)
 
 ## Data Update Workflow
 
-To update the production data from Airtable:
+Production fetches live data automatically. To refresh the static fallback snapshot:
 
 1. Create `/app/.env` with your Airtable credentials (see `.env.example`)
 2. Run `npm run update-data` to fetch and save latest data
-3. Review changes to `camps-snapshot.json`
+3. Review changes to `camps-snapshot.json` (verify no PII — public fields only)
 4. Commit the updated snapshot file
 5. Deploy with `npm run deploy`
 
@@ -152,7 +154,8 @@ Test files located in `/app/src/test/` with comprehensive coverage of components
 
 ### Updating Airtable Schema
 - Modify field mappings in `/app/src/utils/airtableClient.js` (`transformRecord` function)
-- Update `/scripts/fetch-airtable-data.js` if needed
+- Update `/scripts/fetch-airtable-data.js` to match (keep both whitelists identical)
+- **Security review required** — these transforms are PII firewalls; never add contact fields (see SECURITY.md)
 - Run `npm run update-data` to regenerate snapshot
 
 ### Debugging Performance
@@ -183,11 +186,12 @@ Block polygons are pre-generated using Python tool (not runtime):
 - Plaza quarters use geographic naming (e.g., "9:01 & B+") which may not match official placement guides
 - Airport block uses custom styling with Nimue airplane silhouette
 - Performance dashboard only appears in development mode
-- Airtable integration requires local credentials, not available in production
+- Live data freshness is limited by Airtable's view-sync interval (the app reads a PII-free synced base, not the source table)
 
 ## Maintenance Notes
 
-- Static data snapshot should be updated before major events (pre-Burn, mid-Burn, post-Burn)
+- Static fallback snapshot should be refreshed before major events (pre-Burn, mid-Burn, post-Burn) — on-playa users with poor connectivity will be served the fallback
+- Audit the Airtable PAT scope and the synced view's visible fields at the start of each season
 - Monitor bundle size with each deploy (`npm run analyze`)
 - Review accessibility with screen reader testing periodically
 - Update dependencies quarterly, test thoroughly before deploying

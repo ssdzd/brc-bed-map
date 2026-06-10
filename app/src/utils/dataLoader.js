@@ -1,10 +1,10 @@
 /**
- * Data Loader - Smart static-first data loading with optional live fallback
+ * Data Loader - Live-first data loading with static fallback
  *
  * This module provides a secure way to load camp data:
- * 1. Primary: Load from static snapshot (no API keys exposed)
- * 2. Optional: Load from Airtable (development/testing only with ?source=airtable)
- * 3. Fallback: Generate mock data for testing
+ * 1. Primary: Live fetch from the PII-free Airtable synced base (default)
+ * 2. Fallback: Bundled static snapshot (offline, rate-limited, or fetch error)
+ * 3. Testing: Mock data via ?source=mock
  *
  * @module dataLoader
  */
@@ -115,15 +115,17 @@ export const getDataSource = () => {
   const sourceParam = urlParams.get('source');
 
   if (sourceParam) {
+    const normalized = sourceParam.toLowerCase() === 'live' ? 'airtable' : sourceParam.toLowerCase();
     const validSources = ['static', 'airtable', 'mock'];
-    if (validSources.includes(sourceParam.toLowerCase())) {
-      return sourceParam.toLowerCase();
+    if (validSources.includes(normalized)) {
+      return normalized;
     }
-    logger.data.warn(`Invalid data source parameter: ${sourceParam}, using static`);
+    logger.data.warn(`Invalid data source parameter: ${sourceParam}, using airtable`);
   }
 
-  // Default to static data (secure, no API calls)
-  return 'static';
+  // Default to live data; useMapData falls back to the static snapshot
+  // automatically if the fetch fails
+  return 'airtable';
 };
 
 /**
@@ -222,9 +224,7 @@ export const getDataStats = (camps) => {
   const stats = {
     total: camps.length,
     byStatus: {},
-    byStreet: {},
-    withBuddy: 0,
-    totalCampers: 0
+    byStreet: {}
   };
 
   camps.forEach(camp => {
@@ -238,15 +238,6 @@ export const getDataStats = (camps) => {
       stats.byStreet[street] = (stats.byStreet[street] || 0) + 1;
     }
 
-    // Count camps with buddies
-    if (camp.buddy_name) {
-      stats.withBuddy++;
-    }
-
-    // Sum campers
-    if (camp.camper_count) {
-      stats.totalCampers += camp.camper_count;
-    }
   });
 
   return stats;

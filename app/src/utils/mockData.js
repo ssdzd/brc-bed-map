@@ -90,30 +90,6 @@ const selectBedStatus = (distribution) => {
   return 'none'; // fallback
 };
 
-// Generate random user data
-const generateUserData = (campName) => {
-  const firstNames = ['Alex', 'Jordan', 'Casey', 'Morgan', 'Taylor', 'Riley', 'Avery', 'Quinn', 'Sage', 'River'];
-  const lastNames = ['Smith', 'Johnson', 'Williams', 'Brown', 'Jones', 'Garcia', 'Miller', 'Davis', 'Rodriguez', 'Martinez'];
-  
-  const firstName = firstNames[Math.floor(Math.random() * firstNames.length)];
-  const lastName = lastNames[Math.floor(Math.random() * lastNames.length)];
-  const email = `${firstName.toLowerCase()}.${lastName.toLowerCase()}@${campName.toLowerCase().replace(/\s+/g, '')}.com`;
-  
-  return {
-    user_name: `${firstName} ${lastName}`,
-    email: email
-  };
-};
-
-// Generate buddy name if status requires it
-const generateBuddyName = (bedStatus) => {
-  if (['consent_policy', 'bed_talk'].includes(bedStatus)) {
-    const buddyNames = ['Sam Wilson', 'Chris Parker', 'Dana Lee', 'Jesse Chang', 'Pat Morgan'];
-    return buddyNames[Math.floor(Math.random() * buddyNames.length)];
-  }
-  return null;
-};
-
 // Define exact block IDs for each ring (from SVG)
 const BLOCK_IDS = {
   Esplanade: [
@@ -205,20 +181,15 @@ const generateCampsForBlocks = (street, blockIds, distribution) => {
     // Only create a camp if status is not 'none' (some blocks should be empty)
     if (bedStatus !== 'none') {
       const campName = CAMP_NAMES[Math.floor(Math.random() * CAMP_NAMES.length)] + ` ${street}${index + 1}`;
-      const userData = generateUserData(campName);
       const placementAddress = generatePlacementAddress(street, time);
-      
+
       const camp = {
         id: `mock_${blockId.replace('polygon_', '')}`,
         camp_name: campName,
-        user_name: userData.user_name,
-        email: userData.email,
         placement_address: placementAddress,
         original_address: placementAddress, // For mock data, original and processed are the same
         bed_status: bedStatus,
-        buddy_name: generateBuddyName(bedStatus),
-        last_updated: new Date(Date.now() - Math.random() * 30 * 24 * 60 * 60 * 1000).toISOString(),
-        notes: `Mock ${bedStatus.replace('_', ' ')} status for testing`
+        last_updated: new Date(Date.now() - Math.random() * 30 * 24 * 60 * 60 * 1000).toISOString()
       };
       
       camps.push(camp);
@@ -250,12 +221,9 @@ export const generateMockData = () => {
     {
       id: 'landmark_airport',
       camp_name: 'Black Rock City Airport',
-      user_name: 'BRC Operations',
-      email: 'airport@blackrockcity.org',
       placement_address: '4:30 & Airport',
       original_address: '4:30 & Airport',
       bed_status: 'none',
-      buddy_name: '',
       created_at: '2024-01-01T00:00:00.000Z',
       isLandmark: true,
       landmarkType: 'airport'
@@ -263,12 +231,9 @@ export const generateMockData = () => {
     {
       id: 'landmark_medical_esplanade',
       camp_name: 'Emergency Medical Services - Esplanade',
-      user_name: 'BRC Medical',
-      email: 'medical@blackrockcity.org',
       placement_address: '5:15 & Esplanade',
       original_address: '5:15 & Esplanade',
       bed_status: 'none',
-      buddy_name: 'Safety Buddy',
       created_at: '2024-01-01T00:00:00.000Z',
       isLandmark: true,
       landmarkType: 'medical'
@@ -276,12 +241,9 @@ export const generateMockData = () => {
     {
       id: 'landmark_medical_3_plaza',
       camp_name: 'Emergency Medical Services - 3:00 Plaza',
-      user_name: 'BRC Medical',
-      email: 'medical@blackrockcity.org',
       placement_address: '3:00 & C',
       original_address: '3:00 & C',
       bed_status: 'none',
-      buddy_name: 'Safety Buddy',
       created_at: '2024-01-01T00:00:00.000Z',
       isLandmark: true,
       landmarkType: 'medical'
@@ -289,12 +251,9 @@ export const generateMockData = () => {
     {
       id: 'landmark_medical_9_plaza',
       camp_name: 'Emergency Medical Services - 9:00 Plaza',
-      user_name: 'BRC Medical',
-      email: 'medical@blackrockcity.org',
       placement_address: '9:00 & C',
       original_address: '9:00 & C',
       bed_status: 'none',
-      buddy_name: 'Safety Buddy',
       created_at: '2024-01-01T00:00:00.000Z',
       isLandmark: true,
       landmarkType: 'medical'
@@ -302,12 +261,9 @@ export const generateMockData = () => {
     {
       id: 'landmark_ranger_hq',
       camp_name: 'Black Rock Rangers HQ',
-      user_name: 'BRC Rangers',
-      email: 'rangers@blackrockcity.org',
       placement_address: '5:45 & Esplanade',
       original_address: '5:45 & Esplanade',
       bed_status: 'none',
-      buddy_name: 'Ranger Buddy',
       created_at: '2024-01-01T00:00:00.000Z',
       isLandmark: true,
       landmarkType: 'ranger'
@@ -321,62 +277,42 @@ export const generateMockData = () => {
     {
       id: 'test_scrollbar_1',
       camp_name: 'Bureau of Erotic Discourse',
-      user_name: 'Sadie Lune',
-      email: 'sadie@bed.org',
       placement_address: '6:00 & E',
       original_address: '6:00 & E',
       bed_status: 'bed_talk',
-      buddy_name: 'Alex Johnson',
       last_updated: new Date().toISOString(),
-      notes: 'Test camp 1 for scrollbar testing'
     },
     {
       id: 'test_scrollbar_2',
       camp_name: 'BED Training Academy',
-      user_name: 'Jordan Smith',
-      email: 'jordan@bedacademy.org',
       placement_address: '6:00 & E',
       original_address: '6:00 & E',
       bed_status: 'consent_policy',
-      buddy_name: 'Sam Wilson',
       last_updated: new Date().toISOString(),
-      notes: 'Test camp 2 for scrollbar testing'
     },
     {
       id: 'test_scrollbar_3',
       camp_name: 'Intimacy Workshop Collective',
-      user_name: 'Casey Rodriguez',
-      email: 'casey@intimacyworkshop.org',
       placement_address: '6:00 & E',
       original_address: '6:00 & E',
       bed_status: 'registered',
-      buddy_name: 'Morgan Lee',
       last_updated: new Date().toISOString(),
-      notes: 'Test camp 3 for scrollbar testing'
     },
     {
       id: 'test_scrollbar_4',
       camp_name: 'Consensual Adventures Camp',
-      user_name: 'Riley Chen',
-      email: 'riley@consensualadventures.org',
       placement_address: '6:00 & E',
       original_address: '6:00 & E',
       bed_status: 'bed_talk',
-      buddy_name: 'Avery Taylor',
       last_updated: new Date().toISOString(),
-      notes: 'Test camp 4 for scrollbar testing'
     },
     {
       id: 'test_scrollbar_5',
       camp_name: 'Sacred Sexuality Sanctuary',
-      user_name: 'Quinn Parker',
-      email: 'quinn@sacredsexuality.org',
       placement_address: '6:00 & E',
       original_address: '6:00 & E',
       bed_status: 'consent_policy',
-      buddy_name: 'River Davis',
       last_updated: new Date().toISOString(),
-      notes: 'Test camp 5 for scrollbar testing'
     }
   ];
   

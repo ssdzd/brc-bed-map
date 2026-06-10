@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { generateMockData, validateDistributions } from '../utils/mockData';
-import { fetchCamps, testConnection, parseAddress } from '../utils/airtableClient';
+import { fetchCamps, parseAddress } from '../utils/airtableClient';
 import { loadStaticData, getDataSource } from '../utils/dataLoader';
 import { logger } from '../utils/logger';
 
@@ -8,9 +8,9 @@ import { logger } from '../utils/logger';
  * Custom hook for managing BED Map data
  *
  * Data loading priority:
- * 1. Static snapshot (default, secure, no API calls)
- * 2. Airtable API (development/testing with ?source=airtable)
- * 3. Mock data (fallback for testing with ?source=mock)
+ * 1. Live Airtable fetch from the PII-free synced base (default)
+ * 2. Static snapshot (automatic fallback, or ?source=static)
+ * 3. Mock data (testing with ?source=mock)
  *
  * @param {string} [dataSource] - Optional data source override
  * @returns {Object} Hook return object
@@ -72,19 +72,9 @@ export const useMapData = (dataSource = null) => {
 
       logger.data.info('Loading data from Airtable API');
 
-      // Test connection first
-      const connectionTest = await testConnection();
-      if (!connectionTest.success) {
-        logger.data.warn('Airtable connection failed, falling back to static data', {
-          reason: connectionTest.message
-        });
-
-        // Fall back to static data
-        await loadFromStatic();
-        return;
-      }
-
-      // Fetch real data from Airtable
+      // No connection pre-flight: any failure (missing config, network,
+      // rate limit) lands in the catch below and falls back to the static
+      // snapshot. This halves API requests against the 5 req/s base limit.
       const airtableCamps = await fetchCamps();
 
       // Validate and parse addresses

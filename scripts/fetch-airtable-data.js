@@ -3,17 +3,20 @@
 /**
  * Fetch Camp Data from Airtable and Save to Static Snapshot
  *
- * This script fetches the latest camp data from Airtable and saves it to
- * a static JSON file for use in production builds. This ensures that
- * Airtable credentials are never exposed in the production bundle.
+ * This script refreshes the static fallback snapshot used when the live
+ * Airtable fetch fails in production (offline, rate-limited, etc.).
+ *
+ * PII FIREWALL: it must only ever talk to the PII-free synced base and only
+ * write the whitelisted public fields (camp name, address, BED status) — the
+ * snapshot is committed to the repo and served publicly.
  *
  * Usage: cd app && npm run update-data
  *
  * Prerequisites:
  * - Create a .env file in /app/ with:
- *   VITE_AIRTABLE_BASE_ID=your_base_id
- *   VITE_AIRTABLE_TABLE_NAME=2025
- *   VITE_AIRTABLE_PAT=your_personal_access_token
+ *   VITE_AIRTABLE_BASE_ID=your_synced_base_id
+ *   VITE_AIRTABLE_TABLE_NAME=2026
+ *   VITE_AIRTABLE_PAT=your_read_only_personal_access_token
  */
 
 import fs from 'fs';
@@ -36,9 +39,13 @@ const AIRTABLE_BASE_URL = 'https://api.airtable.com/v0';
 // Airtable configuration from environment variables
 const AIRTABLE_CONFIG = {
   baseId: process.env.VITE_AIRTABLE_BASE_ID,
-  tableName: process.env.VITE_AIRTABLE_TABLE_NAME || '2025',
+  tableName: process.env.VITE_AIRTABLE_TABLE_NAME || '2026',
   pat: process.env.VITE_AIRTABLE_PAT
 };
+
+// PII firewall: the only Airtable fields this script may request or store.
+// Do NOT add fields without a security review — the snapshot is public.
+const PUBLIC_FIELDS = ['Camp Name', 'Placement Address', 'Status'];
 
 // Output file path
 const OUTPUT_FILE = path.resolve(__dirname, '../app/src/data/camps-snapshot.json');
@@ -52,9 +59,9 @@ const validateConfig = () => {
   if (missing.length > 0) {
     console.error('❌ Missing Airtable configuration:', missing.join(', '));
     console.error('\nPlease create a .env file in /app/ with:');
-    console.error('  VITE_AIRTABLE_BASE_ID=your_base_id');
-    console.error('  VITE_AIRTABLE_TABLE_NAME=2025');
-    console.error('  VITE_AIRTABLE_PAT=your_personal_access_token');
+    console.error('  VITE_AIRTABLE_BASE_ID=your_synced_base_id');
+    console.error('  VITE_AIRTABLE_TABLE_NAME=2026');
+    console.error('  VITE_AIRTABLE_PAT=your_read_only_personal_access_token');
     process.exit(1);
   }
 };
@@ -173,43 +180,23 @@ const normalizeAddress = (address) => {
 };
 
 // Transform Airtable record to match our data structure
+//
+// PII FIREWALL: strict whitelist — only camp name, address, and BED status
+// may pass through, never contact info. The output is committed and public.
 const transformRecord = (record) => {
   const fields = record.fields;
 
-  const originalAddress = fields['Camp Address'] ||
-                         fields['Placement Address'] ||
-                         fields.placement_address ||
-                         fields.address || '';
-
-  let rawAddress = fields['Matched Polygon'] ||
-                   fields['Camp Address copy'] ||
-                   fields['Camp Address'] ||
-                   fields['Placement Address'] ||
-                   fields.placement_address ||
-                   fields.address || '';
-
-  if (typeof rawAddress === 'object' && rawAddress.value) {
-    rawAddress = rawAddress.value;
-  }
-
-  const normalizedAddress = normalizeAddress(rawAddress);
+  const originalAddress = fields['Placement Address'] || '';
+  const normalizedAddress = normalizeAddress(originalAddress);
 
   return {
     id: record.id,
-    camp_name: fields['Camp Name'] || fields.camp_name || fields['Preferred Name'] || '',
+    camp_name: fields['Camp Name'] || '',
     placement_address: normalizedAddress,
     original_address: originalAddress,
-    bed_status: mapStatusToBedStatus(fields['Status'] || fields.bed_status || fields['BED Status']),
-    user_name: fields['Preferred Name'] || fields['Full Name'] || fields.user_name || fields['Contact Name'] || '',
-    email: fields['Email'] || fields.email || '',
-    buddy_name: fields.buddy_name || fields['Buddy Name'] || null,
-    phone: fields['Phone Number'] || fields.phone || null,
-    pronouns: fields['Pronouns'] || fields.pronouns || null,
-    camper_count: fields['Number of Campers'] || fields.camper_count || null,
-    wants_buddy: fields['Do you want a BED Buddy?'] === 'HELL YES!' || fields['Do you want a BED Buddy?'] === 'Yes',
-    last_updated: fields.last_updated || fields['Last Updated'] || record.modifiedTime,
-    notes: fields.notes || fields['Notes'] || null,
-    created_at: fields.created_at || fields['Created At'] || fields['Timestamp'] || record.createdTime
+    bed_status: mapStatusToBedStatus(fields['Status']),
+    last_updated: record.modifiedTime || null,
+    created_at: record.createdTime || null
   };
 };
 
@@ -223,6 +210,8 @@ const fetchCamps = async () => {
 
     do {
       const params = new URLSearchParams();
+      // Request only the public fields so PII never transits the wire
+      PUBLIC_FIELDS.forEach(field => params.append('fields[]', field));
       if (offset) params.append('offset', offset);
 
       const response = await fetch(`${url}?${params}`, {
@@ -300,7 +289,6 @@ const main = async () => {
       metadata: {
         generatedAt: new Date().toISOString(),
         source: 'airtable',
-        baseId: AIRTABLE_CONFIG.baseId,
         tableName: AIRTABLE_CONFIG.tableName,
         totalCamps: validCamps.length,
         stats

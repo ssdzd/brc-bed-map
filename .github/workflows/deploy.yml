@@ -27,6 +27,9 @@ jobs:
           npm ci
 
       - name: Build
+        # These values are embedded in the deployed bundle by design.
+        # The PAT secret MUST be read-only and scoped solely to the
+        # PII-free synced base. See SECURITY.md.
         env:
           VITE_AIRTABLE_BASE_ID: ${{ secrets.VITE_AIRTABLE_BASE_ID }}
           VITE_AIRTABLE_PAT: ${{ secrets.VITE_AIRTABLE_PAT }}
@@ -40,4 +43,5 @@ jobs:
         with:
           folder: app/dist
           branch: gh-pages
-          clean: true 
+          clean: true
+          single-commit: true 

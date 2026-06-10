@@ -81,10 +81,9 @@ const SearchPanel = memo(({
     // Apply search term
     if (searchTerm.trim()) {
       const term = searchTerm.toLowerCase();
-      filtered = filtered.filter(camp => 
+      filtered = filtered.filter(camp =>
         camp.camp_name.toLowerCase().includes(term) ||
-        camp.placement_address.toLowerCase().includes(term) ||
-        (camp.user_name && camp.user_name.toLowerCase().includes(term))
+        camp.placement_address.toLowerCase().includes(term)
       );
     }
     

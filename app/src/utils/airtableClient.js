@@ -1,14 +1,24 @@
 // Airtable API client for B.E.D. Map data
 // Handles authentication, data fetching, and response transformation
+//
+// SECURITY MODEL: This client runs in the browser against a PII-free synced
+// base (a view-sync of the source table exposing ONLY Camp Name, Placement
+// Address, and Status). The PAT baked into the bundle must be read-only and
+// scoped to that synced base alone — never the source base. See SECURITY.md.
 
 const AIRTABLE_BASE_URL = 'https://api.airtable.com/v0';
 
 // Airtable configuration from environment variables
 const AIRTABLE_CONFIG = {
   baseId: import.meta.env.VITE_AIRTABLE_BASE_ID,
-  tableName: import.meta.env.VITE_AIRTABLE_TABLE_NAME || 'BED_Camp_Progress',
+  tableName: import.meta.env.VITE_AIRTABLE_TABLE_NAME || '2026',
   pat: import.meta.env.VITE_AIRTABLE_PAT
 };
+
+// PII firewall: the only Airtable fields this app is allowed to request or
+// store. Do NOT add fields here without a security review — everything in
+// this list ends up in the public bundle and the committed snapshot.
+export const PUBLIC_FIELDS = ['Camp Name', 'Placement Address', 'Status'];
 
 // Validate configuration
 const validateConfig = () => {
@@ -148,46 +158,25 @@ const normalizeAddress = (address) => {
 };
 
 // Transform Airtable record to match our data structure
+//
+// PII FIREWALL: this transform is a strict whitelist. Only camp name,
+// address, and BED status may pass through — never contact info (names,
+// emails, phones, pronouns, etc.), even if such fields appear in the
+// source data. The output is publicly visible on the deployed map.
 const transformRecord = (record) => {
   const fields = record.fields;
-  
-  // Get the original address from user input
-  const originalAddress = fields['Camp Address'] || 
-                         fields['Placement Address'] || 
-                         fields.placement_address || 
-                         fields.address || '';
-  
-  // Get the processed address, trying multiple field names
-  let rawAddress = fields['Matched Polygon'] || 
-                   fields['Camp Address copy'] || 
-                   fields['Camp Address'] || 
-                   fields['Placement Address'] || 
-                   fields.placement_address || 
-                   fields.address || '';
-  
-  // Handle case where Matched Polygon might have nested structure
-  if (typeof rawAddress === 'object' && rawAddress.value) {
-    rawAddress = rawAddress.value;
-  }
-  
-  const normalizedAddress = normalizeAddress(rawAddress);
-  
+
+  const originalAddress = fields['Placement Address'] || '';
+  const normalizedAddress = normalizeAddress(originalAddress);
+
   return {
     id: record.id,
-    camp_name: fields['Camp Name'] || fields.camp_name || fields['Preferred Name'] || '',
+    camp_name: fields['Camp Name'] || '',
     placement_address: normalizedAddress,
     original_address: originalAddress,
-    bed_status: mapStatusToBedStatus(fields['Status'] || fields.bed_status || fields['BED Status']),
-    user_name: fields['Preferred Name'] || fields['Full Name'] || fields.user_name || fields['Contact Name'] || '',
-    email: fields['Email'] || fields.email || '',
-    buddy_name: fields.buddy_name || fields['Buddy Name'] || null,
-    phone: fields['Phone Number'] || fields.phone || null,
-    pronouns: fields['Pronouns'] || fields.pronouns || null,
-    camper_count: fields['Number of Campers'] || fields.camper_count || null,
-    wants_buddy: fields['Do you want a BED Buddy?'] === 'HELL YES!' || fields['Do you want a BED Buddy?'] === 'Yes',
-    last_updated: fields.last_updated || fields['Last Updated'] || record.modifiedTime,
-    notes: fields.notes || fields['Notes'] || null,
-    created_at: fields.created_at || fields['Created At'] || fields['Timestamp'] || record.createdTime
+    bed_status: mapStatusToBedStatus(fields['Status']),
+    last_updated: record.modifiedTime || null,
+    created_at: record.createdTime || null
   };
 };
 
@@ -204,8 +193,11 @@ export const fetchCamps = async () => {
     // Handle pagination
     do {
       const params = new URLSearchParams();
+      // Request only the public fields so PII never transits the wire,
+      // even if the synced base ever grows extra fields
+      PUBLIC_FIELDS.forEach(field => params.append('fields[]', field));
       if (offset) params.append('offset', offset);
-      
+
       const response = await fetch(`${url}?${params}`, {
         headers: createHeaders()
       });

@@ -28,11 +28,10 @@ export default defineConfig({
   plugins: [react()],
   define: {
     __GIT_LAST_UPDATED__: JSON.stringify(getGitTimestamp()),
-    // Remove Airtable credentials from production builds
-    // This prevents API keys from being exposed in deployed code
-    'import.meta.env.VITE_AIRTABLE_BASE_ID': JSON.stringify(undefined),
-    'import.meta.env.VITE_AIRTABLE_TABLE_NAME': JSON.stringify(undefined),
-    'import.meta.env.VITE_AIRTABLE_PAT': JSON.stringify(undefined),
+    // NOTE: VITE_AIRTABLE_* vars are intentionally embedded in production
+    // builds so the deployed map can fetch live data. The PAT used here MUST
+    // be a read-only token scoped solely to the PII-free synced base — never
+    // a token with access to the source base or write scopes. See SECURITY.md.
   },
   base: '/brc-bed-map/',
   build: {
