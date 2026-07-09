@@ -341,6 +341,8 @@ const getBlockIdFromGeographicName = (geographicName) => {
 
 // Check if a camp address matches a block
 export const campInBlock = (campAddress, blockId) => {
+  if (!campAddress || typeof campAddress !== 'string') return false;
+
   const { street, approximateTime } = parseBlockId(blockId);
   const parsedAddress = parseAddress(campAddress);
   
@@ -449,8 +451,9 @@ const getPlazaType = (blockId) => {
 };
 
 // Get color for a block based on camps in it
+// Unknown theme keys fall back to '2024' (the only THEMES entry defined)
 export const getBlockColor = (blockId, camps, theme = '2024') => {
-  const colors = THEMES[theme].colors;
+  const colors = (THEMES[theme] || THEMES['2024']).colors;
   const campsInBlock = camps.filter(camp => 
     campInBlock(camp.placement_address, blockId)
   );
@@ -474,5 +477,5 @@ export const getBlockColor = (blockId, camps, theme = '2024') => {
 
 // Helper function to get theme colors
 export const getThemeColors = (theme = '2024') => {
-  return THEMES[theme].colors;
+  return (THEMES[theme] || THEMES['2024']).colors;
 };

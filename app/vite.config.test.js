@@ -5,6 +5,9 @@ export default defineConfig({
   plugins: [react()],
   test: {
     environment: 'jsdom',
+    // *.test.{js,jsx} only — the playwright e2e spec (src/test/e2e/*.spec.js)
+    // runs separately via `npm run test:e2e`
+    include: ['src/test/**/*.test.{js,jsx}'],
     setupFiles: ['./src/test/setup.js'],
     globals: true,
     css: true,

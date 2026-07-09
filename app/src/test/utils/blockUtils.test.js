@@ -126,12 +126,14 @@ describe('blockUtils', () => {
       expect(color).toBe('#b5bfd8') // Plaza gradient color
     })
 
-    it('should use different theme colors', () => {
+    it('should fall back to 2024 colors for themes without a THEMES entry', () => {
+      // THEMES currently only defines '2024'; unknown keys (including '2025')
+      // must not crash and resolve to the 2024 palette
       const color2024 = getBlockColor('polygon_C_3:45', mockCamps, '2024')
       const color2025 = getBlockColor('polygon_C_3:45', mockCamps, '2025')
-      
+
       expect(color2024).toBe(BED_COLORS_2024.registered)
-      expect(color2025).toBe(BED_COLORS_2025.registered)
+      expect(color2025).toBe(BED_COLORS_2024.registered)
     })
   })
 
@@ -141,9 +143,9 @@ describe('blockUtils', () => {
       expect(colors).toEqual(BED_COLORS_2024)
     })
 
-    it('should return 2025 theme colors', () => {
+    it('should fall back to 2024 colors for themes without a THEMES entry', () => {
       const colors = getThemeColors('2025')
-      expect(colors).toEqual(BED_COLORS_2025)
+      expect(colors).toEqual(BED_COLORS_2024)
     })
 
     it('should default to 2024 theme', () => {

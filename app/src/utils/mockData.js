@@ -75,21 +75,6 @@ const getDistributionCategory = (street) => {
   return 'G+'; // G, H, I, J, K and beyond
 };
 
-// Select BED status based on distribution
-const selectBedStatus = (distribution) => {
-  const rand = Math.random();
-  let cumulative = 0;
-  
-  for (const [status, probability] of Object.entries(distribution)) {
-    cumulative += probability;
-    if (rand <= cumulative) {
-      return status;
-    }
-  }
-  
-  return 'none'; // fallback
-};
-
 // Define exact block IDs for each ring (from SVG)
 const BLOCK_IDS = {
   Esplanade: [

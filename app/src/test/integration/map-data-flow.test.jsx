@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, renderHook } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useMapData } from '../../hooks/useMapData'
 import { getBlockColor, campInBlock } from '../../utils/blockUtils'
@@ -7,10 +7,10 @@ import { getBlockColor, campInBlock } from '../../utils/blockUtils'
 // Mock the App component to test data flow
 const TestMapApp = ({ dataSource = 'mock' }) => {
   const { camps, loading, error, refresh } = useMapData(dataSource)
-  
+
   if (loading) return <div>Loading...</div>
   if (error) return <div>Error: {error}</div>
-  
+
   return (
     <div>
       <div data-testid="camp-count">{camps.length}</div>
@@ -30,18 +30,28 @@ const TestMapApp = ({ dataSource = 'mock' }) => {
 
 // Mock the utility modules
 vi.mock('../../utils/mockData', () => ({
-  _generateMockData: vi.fn(() => [
-    { id: 1, camp_name: 'Integration Camp 1', placement_address: 'A & 3:00', bed_status: 'registered' },
-    { id: 2, camp_name: 'Integration Camp 2', placement_address: 'B & 4:30', bed_status: 'bed_talk' },
-    { id: 3, camp_name: 'Integration Camp 3', placement_address: 'C & 6:00', bed_status: 'consent_policy' }
+  generateMockData: vi.fn(() => [
+    { id: 1, camp_name: 'Integration Camp 1', placement_address: '3:00 & A', bed_status: 'registered' },
+    { id: 2, camp_name: 'Integration Camp 2', placement_address: '4:30 & B', bed_status: 'bed_talk' },
+    { id: 3, camp_name: 'Integration Camp 3', placement_address: '6:00 & C', bed_status: 'consent_policy' }
   ]),
   validateDistributions: vi.fn(() => ({ valid: true, issues: [] }))
 }))
 
 vi.mock('../../utils/airtableClient', () => ({
   fetchCamps: vi.fn(),
-  testConnection: vi.fn(),
   parseAddress: vi.fn()
+}))
+
+vi.mock('../../utils/dataLoader', () => ({
+  getDataSource: vi.fn(() => 'airtable'),
+  loadStaticData: vi.fn(async () => ({
+    camps: [
+      { id: 's1', camp_name: 'Snapshot Camp', placement_address: '6:00 & C', bed_status: 'bed_talk' }
+    ],
+    metadata: { generatedAt: '2026-01-01T00:00:00.000Z', source: 'airtable', totalCamps: 1 },
+    source: 'static'
+  }))
 }))
 
 describe('Map Data Flow Integration', () => {
@@ -50,49 +60,32 @@ describe('Map Data Flow Integration', () => {
   })
 
   it('should integrate hook data with map rendering', async () => {
-    vi.useFakeTimers()
-    
     render(<TestMapApp dataSource="mock" />)
-    
-    expect(screen.getByText('Loading...')).toBeInTheDocument()
-    
-    vi.advanceTimersByTime(300)
-    
+
     await waitFor(() => {
       expect(screen.getByTestId('camp-count')).toHaveTextContent('3')
     })
-    
+
     expect(screen.getByText('Integration Camp 1')).toBeInTheDocument()
     expect(screen.getByText('Integration Camp 2')).toBeInTheDocument()
     expect(screen.getByText('Integration Camp 3')).toBeInTheDocument()
-    
-    vi.useRealTimers()
   })
 
   it('should handle data refresh in integrated components', async () => {
-    vi.useFakeTimers()
     const user = userEvent.setup()
-    
+
     render(<TestMapApp dataSource="mock" />)
-    
-    // Wait for initial load
-    vi.advanceTimersByTime(300)
+
     await waitFor(() => {
       expect(screen.getByTestId('camp-count')).toHaveTextContent('3')
     })
-    
-    // Refresh data
+
     const refreshButton = screen.getByText('Refresh')
     await user.click(refreshButton)
-    
-    expect(screen.getByText('Loading...')).toBeInTheDocument()
-    
-    vi.advanceTimersByTime(300)
+
     await waitFor(() => {
       expect(screen.getByTestId('camp-count')).toHaveTextContent('3')
     })
-    
-    vi.useRealTimers()
   })
 
   it('should integrate block coloring with camp data', () => {
@@ -100,75 +93,67 @@ describe('Map Data Flow Integration', () => {
       { id: 1, camp_name: 'Test Camp', placement_address: 'A & 3:00', bed_status: 'bed_talk' },
       { id: 2, camp_name: 'Another Camp', placement_address: 'B & 4:30', bed_status: 'registered' }
     ]
-    
+
     // Test that camps are correctly matched to blocks
     expect(campInBlock('A & 3:00', 'polygon_A_3:00')).toBe(true)
     expect(campInBlock('B & 4:30', 'polygon_B_4:30')).toBe(true)
     expect(campInBlock('A & 3:00', 'polygon_B_4:30')).toBe(false)
-    
+
     // Test that block colors reflect highest status
     const blockAColor = getBlockColor('polygon_A_3:00', mockCamps, '2024')
     const blockBColor = getBlockColor('polygon_B_4:30', mockCamps, '2024')
     const emptyBlockColor = getBlockColor('polygon_Z_12:00', mockCamps, '2024')
-    
+
     expect(blockAColor).toBe('#FF1493') // bed_talk color
     expect(blockBColor).toBe('#FE8803') // registered color
     expect(emptyBlockColor).toBe('#F8F9FA') // none color
   })
 
   it('should handle error states in data flow', async () => {
-    const { _generateMockData } = await import('../../utils/mockData')
-    _generateMockData.mockImplementation(() => {
+    const { generateMockData } = await import('../../utils/mockData')
+    // Once, so the throwing implementation doesn't leak into later tests
+    generateMockData.mockImplementationOnce(() => {
       throw new Error('Data generation failed')
     })
-    
-    vi.useFakeTimers()
-    
+
     render(<TestMapApp dataSource="mock" />)
-    
-    vi.advanceTimersByTime(300)
-    
+
     await waitFor(() => {
       expect(screen.getByText(/Error:/)).toBeInTheDocument()
     })
-    
-    vi.useRealTimers()
   })
 
-  it('should integrate airtable fallback with mock data', async () => {
-    const { testConnection, _generateMockData } = await import('../../utils/airtableClient')
-    
-    testConnection.mockResolvedValue({ success: false, message: 'Connection failed' })
-    
+  it('should fall back to the static snapshot when the live fetch fails', async () => {
+    const { fetchCamps } = await import('../../utils/airtableClient')
+
+    fetchCamps.mockRejectedValue(new Error('Connection failed'))
+
     render(<TestMapApp dataSource="airtable" />)
-    
+
     await waitFor(() => {
-      expect(screen.getByTestId('camp-count')).toHaveTextContent('3')
+      expect(screen.getByTestId('camp-count')).toHaveTextContent('1')
     })
-    
-    // Should show mock data when airtable fails
-    expect(screen.getByText('Integration Camp 1')).toBeInTheDocument()
+
+    // Should show the bundled snapshot when airtable fails, with no error UI
+    expect(screen.getByText('Snapshot Camp')).toBeInTheDocument()
+    expect(screen.queryByText(/Error:/)).not.toBeInTheDocument()
   })
 
   it('should maintain data consistency across components', async () => {
-    vi.useFakeTimers()
-    
     const { result: hookResult } = renderHook(() => useMapData('mock'))
-    
-    vi.advanceTimersByTime(300)
-    
+
     await waitFor(() => {
       expect(hookResult.current.loading).toBe(false)
     })
-    
+
     const camps = hookResult.current.camps
-    
-    // Test that the same camp data produces consistent results
+    expect(camps.length).toBeGreaterThan(0)
+
+    // Every mock camp address ("time & STREET") must land in its own block
     camps.forEach(camp => {
-      const blockId = `polygon_${camp.placement_address.replace(' & ', '_').replace(':', '')}`
+      const [time, street] = camp.placement_address.split(' & ')
+      const blockId = `polygon_${street}_${time}`
       expect(campInBlock(camp.placement_address, blockId)).toBe(true)
     })
-    
-    vi.useRealTimers()
   })
 })

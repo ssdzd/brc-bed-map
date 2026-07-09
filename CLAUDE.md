@@ -165,12 +165,13 @@ Test files located in `/app/src/test/` with comprehensive coverage of components
 
 ## Deployment
 
-The app deploys to GitHub Pages automatically:
+**Canonical path — CI**: every push to `main` triggers `.github/workflows/deploy.yml`, which builds with the Airtable credentials from the repo secrets and force-deploys a single commit to `gh-pages`. Prefer this path.
 
-1. `npm run deploy` builds and pushes to `gh-pages` branch
-2. GitHub Pages serves from `gh-pages` branch
-3. Base path configured as `/brc-bed-map/` in vite.config.js
-4. Access at: `https://{username}.github.io/brc-bed-map/`
+**Manual fallback**: `npm run deploy` builds locally and pushes to `gh-pages` (`--no-history`, so the branch never accumulates old bundles). Requires `app/.env` with the synced-base credentials — without it the deployed bundle can never fetch live data and silently serves the snapshot only.
+
+- GitHub Pages serves from the `gh-pages` branch
+- Base path configured as `/brc-bed-map/` in vite.config.js
+- Access at: `https://{username}.github.io/brc-bed-map/`
 
 ## Polygon Generation
 

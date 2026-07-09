@@ -18,8 +18,8 @@ import { StatusIcon } from './PlayaIcons';
  * @param {Function} [props.onToggleExpanded] - Callback for expand/collapse
  * @returns {JSX.Element} Legend component with status indicators and update button
  */
-const Legend = memo(({ theme = '2025', onStatusFilter, activeFilter, isExpanded: externalIsExpanded, onToggleExpanded }) => {
-  const themeConfig = THEMES[theme] || THEMES['2025'];
+const Legend = memo(({ theme = '2025', onStatusFilter, activeFilter, isExpanded: externalIsExpanded, onToggleExpanded, dataMetadata }) => {
+  const themeConfig = THEMES[theme] || THEMES['2024'];
   const colors = getThemeColors(theme);
   const [internalIsExpanded, setInternalIsExpanded] = useState(true);
   
@@ -28,7 +28,21 @@ const Legend = memo(({ theme = '2025', onStatusFilter, activeFilter, isExpanded:
   const toggleExpanded = onToggleExpanded || (() => setInternalIsExpanded(!internalIsExpanded));
   
   // Get the build-time git timestamp
-  const lastUpdated = typeof __GIT_LAST_UPDATED__ !== 'undefined' ? __GIT_LAST_UPDATED__ : '07/08/2025';
+  const lastUpdated = typeof __GIT_LAST_UPDATED__ !== 'undefined' ? __GIT_LAST_UPDATED__ : 'unknown';
+
+  // Data-freshness label: live Airtable vs bundled snapshot vs mock.
+  // Falls back to the build date when no metadata is available yet.
+  let dataStatusLabel = `Last Updated: ${lastUpdated}`;
+  if (dataMetadata?.source === 'airtable') {
+    dataStatusLabel = 'Live data';
+  } else if (dataMetadata?.source === 'mock') {
+    dataStatusLabel = 'Mock data';
+  } else if (dataMetadata?.source === 'static') {
+    const snapshotDate = dataMetadata.generatedAt
+      ? new Date(dataMetadata.generatedAt).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })
+      : lastUpdated;
+    dataStatusLabel = `Snapshot from ${snapshotDate}`;
+  }
   
   const items = [
     { 
@@ -98,13 +112,13 @@ const Legend = memo(({ theme = '2025', onStatusFilter, activeFilter, isExpanded:
         }}>
           BEDucator Program Progress
         </h4>
-        <div className="legend-header-date" style={{
+        <div className="legend-header-date" aria-label={`Map data status: ${dataStatusLabel}`} style={{
           fontSize: '0.7rem',
           fontFamily: themeConfig.typography.primaryFont,
           color: themeConfig.isOfficial ? '#FFFFFF' : themeConfig.textColor,
           opacity: 0.6
         }}>
-          Last Updated: {lastUpdated}
+          {dataStatusLabel}
         </div>
       </div>
       
@@ -217,13 +231,13 @@ const Legend = memo(({ theme = '2025', onStatusFilter, activeFilter, isExpanded:
             }}
           >
             <div className="legend-desert-icon" style={{ fontSize: '1rem' }}>🏜️</div>
-            <div style={{
+            <div aria-label={`Map data status: ${dataStatusLabel}`} style={{
               fontSize: '0.7rem',
               fontFamily: themeConfig.typography.primaryFont,
               color: themeConfig.isOfficial ? '#FFFFFF' : themeConfig.textColor,
               opacity: 0.6
             }}>
-              Last Updated: {lastUpdated}
+              {dataStatusLabel}
             </div>
           </div>
           
@@ -295,7 +309,12 @@ Legend.propTypes = {
   /** External control for expanded state */
   isExpanded: PropTypes.bool,
   /** Callback for expand/collapse toggle */
-  onToggleExpanded: PropTypes.func
+  onToggleExpanded: PropTypes.func,
+  /** Metadata about the active data source (source, generatedAt) */
+  dataMetadata: PropTypes.shape({
+    source: PropTypes.string,
+    generatedAt: PropTypes.string
+  })
 };
 
 Legend.defaultProps = {

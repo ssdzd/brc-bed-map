@@ -52,7 +52,7 @@ npm run update-data
 
 This script will:
 - Connect to Airtable using your local `.env` credentials
-- Fetch only the whitelisted public fields (`Camp Name`, `Placement Address`, `Status`)
+- Fetch only the whitelisted public fields (`Camp Name`, `Placement Address`, `Matched Polygon`, `Status`, `Last Updated`)
 - Validate and normalize addresses
 - Calculate statistics
 - Save to `src/data/camps-snapshot.json`

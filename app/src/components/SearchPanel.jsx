@@ -24,7 +24,7 @@ const SearchPanel = memo(({
   const contentRef = useRef(null);
   const [isSyncing, setIsSyncing] = useState(false);
   
-  const themeConfig = THEMES[theme];
+  const themeConfig = THEMES[theme] || THEMES['2024'];
   
   // Reset filter when resetFilter prop changes
   useEffect(() => {
@@ -220,7 +220,7 @@ const SearchPanel = memo(({
       <div style={{ padding: '0.5rem 1rem 0.25rem' }}>
         <input
           type="text"
-          placeholder="Search camps, addresses, or organizers..."
+          placeholder="Search camps or addresses..."
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
           style={{

@@ -12,6 +12,11 @@ Airtable admin:
    - `Camp Name`
    - `Placement Address`
    - `Status`
+   - `Matched Polygon` (strongly recommended — the cleaned/canonical address
+     your matching process produces; without it, camps whose raw address the
+     app can't parse may be misplaced)
+   - `Last Updated` (optional — a last-modified timestamp column, used for
+     freshness display)
 2. **Create a synced base** from that view (Airtable's view-sync feature).
    This is the base the map talks to.
 3. **Create a Personal Access Token** at https://airtable.com/create/tokens:
@@ -47,8 +52,14 @@ table:
 | Application Field | Airtable Field Name | Description |
 |------------------|-------------------|-------------|
 | `camp_name` | `Camp Name` | The name of the camp |
-| `placement_address` | `Placement Address` | The camp's placement address |
+| `placement_address` | `Matched Polygon` (preferred), else `Placement Address` | Canonical address if provided; otherwise parsed from the raw address |
+| `original_address` | `Placement Address` | The raw address as entered, shown in the info panel |
 | `bed_status` | `Status` | The BED status (color value) |
+| `last_updated` | `Last Updated` (optional) | Last-modified timestamp, `null` if absent |
+
+If the synced base is missing the optional columns, the app detects this and
+retries without the field restriction — everything still works, but placement
+quality depends entirely on how parseable the raw addresses are.
 
 `Status` values map as: `orange` → registered, `purple` → consent policy,
 `pink` / `hot pink` → BED talk, anything else → none.

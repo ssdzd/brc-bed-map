@@ -14,7 +14,8 @@ The app never talks to the source Airtable table (which contains contact
 information for camp organizers). Instead, the Airtable admin maintains:
 
 1. A **locked view** on the source table exposing ONLY: `Camp Name`,
-   `Placement Address`, `Status`.
+   `Placement Address`, `Status` — plus the optional non-PII columns
+   `Matched Polygon` (canonical address) and `Last Updated` (timestamp).
 2. A **synced base** created from that view (Airtable view-sync only carries
    visible fields, so PII physically cannot arrive in the synced base).
 3. A **Personal Access Token** with the `data.records:read` scope ONLY,
@@ -29,12 +30,14 @@ with it is read the three fields already displayed on the map.
 Even if the synced base ever grows extra fields, the code refuses to carry
 them:
 
-- `app/src/utils/airtableClient.js` and `scripts/fetch-airtable-data.js`
-  request only the whitelisted fields from the API (`fields[]` parameters),
+- The shared module `app/src/utils/airtableTransform.js` (used by both the
+  browser client and the snapshot script, so the two can never drift)
+  requests only the whitelisted fields from the API (`fields[]` parameters),
   so PII never transits the wire.
-- Both `transformRecord` functions are strict whitelists. **Never add a
-  field to them without a security review** — everything they output ends up
-  in the public bundle and the committed snapshot.
+- Its `transformRecord` is a strict whitelist. **Never add a field to
+  `PUBLIC_FIELDS` or `transformRecord` without a security review** —
+  everything they output ends up in the public bundle and the committed
+  snapshot.
 
 ## Data flow
 

@@ -5,8 +5,13 @@
 // base (a view-sync of the source table exposing ONLY Camp Name, Placement
 // Address, and Status). The PAT baked into the bundle must be read-only and
 // scoped to that synced base alone — never the source base. See SECURITY.md.
+//
+// The transform/whitelist logic lives in airtableTransform.js, shared with
+// scripts/fetch-airtable-data.js so the two PII firewalls cannot drift.
 
-const AIRTABLE_BASE_URL = 'https://api.airtable.com/v0';
+import { PUBLIC_FIELDS, transformRecord, fetchAllRecords } from './airtableTransform.js';
+
+export { PUBLIC_FIELDS };
 
 // Airtable configuration from environment variables
 const AIRTABLE_CONFIG = {
@@ -14,11 +19,6 @@ const AIRTABLE_CONFIG = {
   tableName: import.meta.env.VITE_AIRTABLE_TABLE_NAME || '2026',
   pat: import.meta.env.VITE_AIRTABLE_PAT
 };
-
-// PII firewall: the only Airtable fields this app is allowed to request or
-// store. Do NOT add fields here without a security review — everything in
-// this list ends up in the public bundle and the committed snapshot.
-export const PUBLIC_FIELDS = ['Camp Name', 'Placement Address', 'Status'];
 
 // Validate configuration
 const validateConfig = () => {
@@ -31,194 +31,12 @@ const validateConfig = () => {
   }
 };
 
-// Create headers for Airtable API requests
-const createHeaders = () => ({
-  'Authorization': `Bearer ${AIRTABLE_CONFIG.pat}`,
-  'Content-Type': 'application/json'
-});
-
-// Map Airtable status values to BED status
-const mapStatusToBedStatus = (airtableStatus) => {
-  if (!airtableStatus) return 'none';
-  
-  const status = airtableStatus.toLowerCase();
-  switch (status) {
-    case 'orange':
-      return 'registered';
-    case 'purple':
-      return 'consent_policy';
-    case 'pink':
-    case 'hot pink':
-      return 'bed_talk';
-    case 'gray':
-    case 'grey':
-    default:
-      return 'none';
-  }
-};
-
-// Round time to nearest standard block time based on street
-const roundToNearestBlockTime = (timeStr, street) => {
-  const [hours, minutes] = timeStr.split(':').map(Number);
-  
-  // Different intervals for different streets
-  let standardMinutes;
-  if (['Esplanade', 'A', 'B', 'C', 'D', 'E'].includes(street.toUpperCase())) {
-    // Inner streets: 30-minute intervals
-    standardMinutes = [0, 30];
-  } else {
-    // Outer streets (F through K): 15-minute intervals  
-    standardMinutes = [0, 15, 30, 45];
-  }
-  
-  // Find the nearest standard minute
-  let nearestMinute = standardMinutes[0];
-  let minDiff = Math.abs(minutes - standardMinutes[0]);
-  
-  for (const stdMin of standardMinutes) {
-    const diff = Math.abs(minutes - stdMin);
-    if (diff < minDiff) {
-      minDiff = diff;
-      nearestMinute = stdMin;
-    }
-  }
-  
-  // Format the time with leading zeros
-  return `${hours}:${nearestMinute.toString().padStart(2, '0')}`;
-};
-
-// Normalize address format (keep as "time & street" format)
-const normalizeAddress = (address) => {
-  if (!address || typeof address !== 'string') return '';
-  
-  const trimmed = address.trim();
-  
-  // Skip obviously invalid addresses
-  if (trimmed.toLowerCase().includes('null') || 
-      trimmed.toLowerCase().includes('don\'t know') ||
-      trimmed.toLowerCase().includes('unknown') ||
-      trimmed === '') {
-    return '';
-  }
-  
-  // Handle Airport addresses - accept "BRC Airport", "4:30 & Airport", or just "Airport"
-  if (trimmed.toLowerCase().includes('airport')) {
-    return 'BRC Airport';
-  }
-  
-  // Check if it's a geographic plaza quarter name (e.g., "9:01 & B+", "7:29 & G-")
-  const geographicQuarterMatch = trimmed.match(/^(\d{1,2}:\d{2})\s*(&|and)\s*([A-G])([+-])$/i);
-  if (geographicQuarterMatch) {
-    const time = geographicQuarterMatch[1];
-    const street = geographicQuarterMatch[3];
-    const direction = geographicQuarterMatch[4];
-    // Don't round time for geographic quarters - they're already specific
-    return `${time} & ${street.toUpperCase()}${direction}`;
-  }
-  
-  // Check if it's in "time & street" format (preferred format)
-  const timeStreetMatch = trimmed.match(/^(\d{1,2}:\d{2})\s*(&|and)\s*([A-L]|Esplanade)$/i);
-  if (timeStreetMatch) {
-    const time = timeStreetMatch[1];
-    const street = timeStreetMatch[3];
-    const roundedTime = roundToNearestBlockTime(time, street);
-    return `${roundedTime} & ${street.toUpperCase()}`;
-  }
-  
-  // Check if it's in "street & time" format and convert to "time & street"
-  const streetTimeMatch = trimmed.match(/^([A-L]|Esplanade)\s*(&|and)\s*(\d{1,2}:\d{2})$/i);
-  if (streetTimeMatch) {
-    const street = streetTimeMatch[1];
-    const time = streetTimeMatch[3];
-    const roundedTime = roundToNearestBlockTime(time, street);
-    return `${roundedTime} & ${street.toUpperCase()}`;
-  }
-  
-  // Handle "street space time" format (e.g., "F 2:30")
-  const streetSpaceTimeMatch = trimmed.match(/^([A-L]|Esplanade)\s+(\d{1,2}:\d{2})$/i);
-  if (streetSpaceTimeMatch) {
-    const street = streetSpaceTimeMatch[1];
-    const time = streetSpaceTimeMatch[2];
-    const roundedTime = roundToNearestBlockTime(time, street);
-    return `${roundedTime} & ${street.toUpperCase()}`;
-  }
-  
-  // Handle malformed addresses like "3&J" (missing time, assume :00)
-  const malformedMatch = trimmed.match(/^(\d{1,2})\s*&\s*([A-L]|Esplanade)$/i);
-  if (malformedMatch) {
-    const hour = malformedMatch[1];
-    const street = malformedMatch[2];
-    const time = `${hour}:00`;
-    const roundedTime = roundToNearestBlockTime(time, street);
-    return `${roundedTime} & ${street.toUpperCase()}`;
-  }
-  
-  // Return empty string for unrecognized formats
-  return '';
-};
-
-// Transform Airtable record to match our data structure
-//
-// PII FIREWALL: this transform is a strict whitelist. Only camp name,
-// address, and BED status may pass through — never contact info (names,
-// emails, phones, pronouns, etc.), even if such fields appear in the
-// source data. The output is publicly visible on the deployed map.
-const transformRecord = (record) => {
-  const fields = record.fields;
-
-  const originalAddress = fields['Placement Address'] || '';
-  const normalizedAddress = normalizeAddress(originalAddress);
-
-  return {
-    id: record.id,
-    camp_name: fields['Camp Name'] || '',
-    placement_address: normalizedAddress,
-    original_address: originalAddress,
-    bed_status: mapStatusToBedStatus(fields['Status']),
-    last_updated: record.modifiedTime || null,
-    created_at: record.createdTime || null
-  };
-};
-
-// Fetch all camps from Airtable
+// Fetch all camps from Airtable. Each page request is bounded by a short
+// timeout so degraded connections fail fast into the static-snapshot fallback.
 export const fetchCamps = async () => {
   validateConfig();
-  
-  const url = `${AIRTABLE_BASE_URL}/${AIRTABLE_CONFIG.baseId}/${AIRTABLE_CONFIG.tableName}`;
-  
-  try {
-    let allRecords = [];
-    let offset = null;
-    
-    // Handle pagination
-    do {
-      const params = new URLSearchParams();
-      // Request only the public fields so PII never transits the wire,
-      // even if the synced base ever grows extra fields
-      PUBLIC_FIELDS.forEach(field => params.append('fields[]', field));
-      if (offset) params.append('offset', offset);
-
-      const response = await fetch(`${url}?${params}`, {
-        headers: createHeaders()
-      });
-      
-      if (!response.ok) {
-        throw new Error(`Airtable API error: ${response.status} ${response.statusText}`);
-      }
-      
-      const data = await response.json();
-      allRecords = allRecords.concat(data.records || []);
-      offset = data.offset;
-      
-    } while (offset);
-    
-    // Transform records to match our data structure
-    return allRecords.map(transformRecord);
-    
-  } catch (error) {
-    // Error is propagated to caller for handling
-    throw error;
-  }
+  const records = await fetchAllRecords(AIRTABLE_CONFIG, { timeoutMs: 6000 });
+  return records.map(transformRecord);
 };
 
 // Get valid placement addresses from our polygon system
@@ -433,39 +251,3 @@ export const parseAddress = (address) => {
   return null;
 };
 
-// Check Airtable connection
-export const testConnection = async () => {
-  try {
-    validateConfig();
-    
-    const url = `${AIRTABLE_BASE_URL}/${AIRTABLE_CONFIG.baseId}/${AIRTABLE_CONFIG.tableName}?maxRecords=1`;
-    const response = await fetch(url, {
-      headers: createHeaders()
-    });
-    
-    if (!response.ok) {
-      throw new Error(`Connection test failed: ${response.status} ${response.statusText}`);
-    }
-    
-    const data = await response.json();
-    return {
-      success: true,
-      message: 'Airtable connection successful',
-      recordCount: data.records?.length || 0
-    };
-    
-  } catch (error) {
-    return {
-      success: false,
-      message: error.message,
-      error
-    };
-  }
-};
-
-// Export configuration for debugging
-export const getConfig = () => ({
-  baseId: AIRTABLE_CONFIG.baseId ? `${AIRTABLE_CONFIG.baseId.slice(0, 8)}...` : 'NOT_SET',
-  tableName: AIRTABLE_CONFIG.tableName,
-  patConfigured: !!AIRTABLE_CONFIG.pat
-});

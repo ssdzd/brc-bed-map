@@ -3,10 +3,6 @@ import { useMapData } from '../hooks/useMapData';
 import { getBlockColor, THEMES, campInBlock, blockIdToDisplayAddress, simplifyPlazaName, shouldAddSectorSuffix } from '../utils/blockUtils';
 import InfoPanel from './InfoPanel';
 import Legend from './Legend';
-import ZoomControls from './ZoomControls';
-import ThemeSwitcher from './ThemeSwitcher';
-import DataSourceSelector from './DataSourceSelector';
-import CentralLogo from './CentralLogo';
 import BackgroundOverlay from './BackgroundOverlay';
 import BEDmapHeader from './BEDmapHeader';
 import Tooltip from './Tooltip';
@@ -45,8 +41,8 @@ const MapView = () => {
   const svgRef = useRef(null);
   const containerRef = useRef(null);
   const [svgLoaded, setSvgLoaded] = useState(false);
-  const [dataSource, setDataSource] = useState(null); // null = auto-detect from URL or use static
-  const { camps, loading, error, dataMetadata, dataSource: effectiveSource, refresh } = useMapData(dataSource);
+  const [dataSource] = useState(null); // null = auto-detect from URL (live-first default)
+  const { camps, loading, error, dataMetadata, refresh } = useMapData(dataSource);
   const [selectedBlock, setSelectedBlock] = useState(null);
   const [zoom, setZoom] = useState(0.8);
   const [pan, setPan] = useState({ x: 0, y: 84 });
@@ -59,7 +55,7 @@ const MapView = () => {
   const [statsVisible, setStatsVisible] = useState(false);
   const [shareVisible, setShareVisible] = useState(false);
   const [updateVisible, setUpdateVisible] = useState(false);
-  const [showCoordinates, setShowCoordinates] = useState(false);
+  const [showCoordinates] = useState(false); // debug: flip to true to show SVG coords in tooltips
   const [legendFilter, setLegendFilter] = useState(null);
   const [currentFilter, setCurrentFilter] = useState({ statusFilter: 'all', filteredCamps: [] });
   const [resetSearchFilter, setResetSearchFilter] = useState(false);
@@ -977,20 +973,6 @@ const MapView = () => {
     }
   }, [svgLoaded, camps, loading, currentTheme, selectedBlock, currentFilter, legendFilter, zoom, pan, showCoordinates]);
 
-  // Zoom and pan functions
-  const handleZoomIn = () => {
-    setZoom(prevZoom => Math.min(prevZoom * 1.5, 5));
-  };
-
-  const handleZoomOut = () => {
-    setZoom(prevZoom => Math.max(prevZoom / 1.5, 0.5));
-  };
-
-  const handleResetZoom = () => {
-    setZoom(0.8);
-    setPan({ x: 0, y: 84 });
-  };
-
   const handleLegendFilter = (statusFilter) => {
     logger.ui.action('legend filter clicked', statusFilter, { current: legendFilter });
     // Toggle filter - if same status clicked, clear filter
@@ -1077,11 +1059,6 @@ const MapView = () => {
     }
   }, []);
 
-
-  const handleDataSourceChange = (newSource) => {
-    setDataSource(newSource);
-    logger.data.info('Data source changed', { newSource });
-  };
 
   const handleLegendToggle = () => {
     const newExpanded = !legendExpanded;
@@ -1200,164 +1177,6 @@ const MapView = () => {
         />
       </div>
       
-      {/* Title hidden for cleaner look */}
-      {false && (
-        <h1 style={{ 
-          position: 'absolute', 
-          top: '1rem', 
-          left: '1rem', 
-          fontSize: '1.5rem', 
-          fontWeight: 'bold', 
-          zIndex: 40,
-          color: theme.textColor,
-          textShadow: theme.isDark 
-              ? '2px 2px 4px rgba(0,0,0,0.5)' 
-              : '0px 2px 4px rgba(0,0,0,0.2), 0px 0px 8px rgba(0,0,0,0.1)',
-          transition: 'color 0.3s ease',
-          fontFamily: theme.typography.headingFont
-        }}>
-          {currentTheme === '2024' ? 'B.E.D. Map' : 'Burning Man B.E.D. Map'}
-        </h1>
-      )}
-      
-      {/* Status indicator hidden - use debug mode */}
-      {false && !loading && !error && (
-        <p style={{ 
-          position: 'absolute', 
-          top: '4rem', 
-          left: '1rem', 
-          zIndex: 40,
-          color: theme.textColor,
-          fontSize: '0.875rem',
-          opacity: 0.7,
-          transition: 'color 0.3s ease',
-          fontFamily: theme.typography.primaryFont,
-          textShadow: 'none'
-        }}>
-          {camps.length} camps loaded
-          {dataSource === 'mock' && <span style={{ color: '#10b981', marginLeft: '0.5rem' }}>(Mock Data)</span>}
-        </p>
-      )}
-      
-      {/* Theme switcher hidden - using 2024 Vibrant as default */}
-      {false && (
-        <ThemeSwitcher 
-          currentTheme={currentTheme}
-          onThemeChange={setCurrentTheme}
-        />
-      )}
-      
-      {/* Coordinate Toggle - hidden */}
-      {false && (
-        <div
-        style={{
-          position: 'absolute',
-          top: '1rem',
-          right: '20rem',
-          zIndex: 50,
-          backgroundColor: 'rgba(255, 0, 0, 0.1)',
-          padding: '2px',
-          borderRadius: '4px'
-        }}
-      >
-        <button
-          onClick={() => {
-            const newState = !showCoordinates;
-            setShowCoordinates(newState);
-            logger.ui.debug('Coordinate toggle clicked', { newState });
-          }}
-          style={{
-            backgroundColor: showCoordinates 
-              ? (theme.isDark ? 'rgba(59, 130, 246, 0.8)' : 'rgba(59, 130, 246, 0.9)')
-              : (theme.isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)'),
-            color: showCoordinates 
-              ? '#ffffff' 
-              : theme.textColor,
-            border: `1px solid ${showCoordinates 
-              ? 'rgba(59, 130, 246, 0.5)' 
-              : (theme.isDark ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.2)')}`,
-            borderRadius: '0.5rem',
-            padding: '0.5rem 0.75rem',
-            fontSize: '0.75rem',
-            fontWeight: '500',
-            fontFamily: theme.typography.primaryFont,
-            cursor: 'pointer',
-            transition: 'all 0.3s ease',
-            backdropFilter: 'blur(10px)',
-            boxShadow: theme.isDark 
-              ? '0 4px 12px rgba(0, 0, 0, 0.3), 0 0 8px rgba(255, 255, 255, 0.1)'
-              : '0 4px 12px rgba(0, 0, 0, 0.1), 0 0 8px rgba(255, 255, 255, 0.8)',
-            textShadow: showCoordinates ? 'none' : '1px 1px 2px rgba(0,0,0,0.1)',
-            minWidth: '120px'
-          }}
-          title="Toggle SVG coordinates in tooltips"
-        >
-          {showCoordinates ? '📍 Coords ON' : '📍 Coords OFF'}
-        </button>
-      </div>
-      )}
-      
-      {/* Alternative Coordinate Toggle - hidden */}
-      {false && (
-        <div
-        style={{
-          position: 'absolute',
-          top: '6rem', // Below the camps loaded text
-          left: '1rem',
-          zIndex: 50,
-          backgroundColor: 'rgba(0, 255, 0, 0.1)', // Temporary debug background (green)
-          padding: '2px',
-          borderRadius: '4px'
-        }}
-      >
-        <button
-          onClick={() => {
-            const newState = !showCoordinates;
-            setShowCoordinates(newState);
-            logger.ui.debug('Alternative coordinate toggle clicked', { newState });
-          }}
-          style={{
-            backgroundColor: showCoordinates 
-              ? (theme.isDark ? 'rgba(59, 130, 246, 0.8)' : 'rgba(59, 130, 246, 0.9)')
-              : (theme.isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)'),
-            color: showCoordinates 
-              ? '#ffffff' 
-              : theme.textColor,
-            border: `1px solid ${showCoordinates 
-              ? 'rgba(59, 130, 246, 0.5)' 
-              : (theme.isDark ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.2)')}`,
-            borderRadius: '0.5rem',
-            padding: '0.5rem 0.75rem',
-            fontSize: '0.75rem',
-            fontWeight: '500',
-            fontFamily: theme.typography.primaryFont,
-            cursor: 'pointer',
-            transition: 'all 0.3s ease',
-            backdropFilter: 'blur(10px)',
-            boxShadow: theme.isDark 
-              ? '0 4px 12px rgba(0, 0, 0, 0.3), 0 0 8px rgba(255, 255, 255, 0.1)'
-              : '0 4px 12px rgba(0, 0, 0, 0.1), 0 0 8px rgba(255, 255, 255, 0.8)',
-            textShadow: showCoordinates ? 'none' : '1px 1px 2px rgba(0,0,0,0.1)',
-            minWidth: '120px'
-          }}
-          title="Toggle SVG coordinates in tooltips (Alternative)"
-        >
-          {showCoordinates ? '📍 Coords ON' : '📍 Coords OFF'}
-        </button>
-      </div>
-      )}
-      
-      {/* Data Source Selector hidden - use debug mode */}
-      {false && (
-        <DataSourceSelector
-          currentSource={effectiveSource}
-          onSourceChange={handleDataSourceChange}
-          theme={currentTheme}
-          dataMetadata={dataMetadata}
-        />
-      )}
-      
-      
       {/* Stats Panel - Hidden on mobile */}
       <div className="desktop-only">
         <StatsPanel
@@ -1399,19 +1218,6 @@ const MapView = () => {
           onToggle={() => setUpdateVisible(!updateVisible)}
         />
       </div>
-      
-      {/* Zoom controls - Hidden */}
-      {false && (
-        <div className="desktop-only">
-          <ZoomControls
-            onZoomIn={handleZoomIn}
-            onZoomOut={handleZoomOut}
-            onResetZoom={handleResetZoom}
-            currentZoom={zoom}
-            theme={currentTheme}
-          />
-        </div>
-      )}
       
       <div
         className="map-container"
@@ -1467,19 +1273,14 @@ const MapView = () => {
             setSvgLoaded(true);
           }}
         />
-        
-        
-        {/* Central B.E.D. Logo - now added directly to SVG, so this component is hidden */}
-        {false && <CentralLogo theme={currentTheme} />}
-        
-        
       </div>
       
       <div className="legend-container">
-        <Legend 
-          theme={currentTheme} 
+        <Legend
+          theme={currentTheme}
           onStatusFilter={handleLegendFilter}
           activeFilter={legendFilter}
+          dataMetadata={dataMetadata}
           isExpanded={window.innerWidth <= 768 ? legendExpanded : undefined}
           onToggleExpanded={window.innerWidth <= 768 ? handleLegendToggle : undefined}
         />

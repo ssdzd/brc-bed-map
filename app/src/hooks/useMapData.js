@@ -41,7 +41,10 @@ export const useMapData = (dataSource = null) => {
       const { camps: staticCamps, metadata } = await loadStaticData();
 
       setCamps(staticCamps);
-      setDataMetadata(metadata);
+      // The snapshot file's own metadata says source: 'airtable' (it was
+      // generated from Airtable) — stamp the ACTIVE source so consumers
+      // (e.g. the Legend badge) can tell live data from the bundled fallback
+      setDataMetadata({ ...metadata, source: 'static' });
       setLoading(false);
 
       // Track performance
